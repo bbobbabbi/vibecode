@@ -1,6 +1,7 @@
 #include <iostream>
 #include <string>
 #include <windows.h>
+#include <winhttp.h>
 
 // 콘솔에서 한글이 깨지지 않도록 UTF-8로 맞춥니다.
 void SetupKoreanConsole()
@@ -9,10 +10,145 @@ void SetupKoreanConsole()
     SetConsoleCP(CP_UTF8);
 }
 
-// 나중에 이 함수 안에서 로컬 AI 서버로 메시지를 보낼 예정입니다.
+// JSON 문자열 안에서 따옴표 같은 특수 문자를 안전하게 바꿉니다.
+std::string EscapeJson(const std::string& text)
+{
+    std::string result;
+
+    for (char letter : text)
+    {
+        if (letter == '"')
+        {
+            result += "\\\"";
+        }
+        else if (letter == '\\')
+        {
+            result += "\\\\";
+        }
+        else
+        {
+            result += letter;
+        }
+    }
+
+    return result;
+}
+
+// 서버가 보낸 {"answer":"..."} 응답에서 답변만 꺼냅니다.
+std::string FindAnswer(const std::string& response)
+{
+    const std::string key = "\"answer\":\"";
+    size_t start = response.find(key);
+
+    if (start == std::string::npos)
+    {
+        return response;
+    }
+
+    start += key.length();
+    size_t end = response.find('"', start);
+
+    if (end == std::string::npos)
+    {
+        return response.substr(start);
+    }
+
+    return response.substr(start, end - start);
+}
+
+// 로컬 AI 서버의 /chat 주소로 메시지를 보냅니다.
 std::string SendMessageToServer(const std::string& message)
 {
-    return "[서버로 보낼 메시지] " + message;
+    const std::wstring serverHost = L"localhost";
+    const int serverPort = 8080;
+    const std::wstring serverPath = L"/chat";
+
+    std::string requestBody = "{\"message\":\"" + EscapeJson(message) + "\"}";
+    std::string responseBody;
+
+    HINTERNET session = WinHttpOpen(
+        L"TrpgLocalAiClient/1.0",
+        WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+        WINHTTP_NO_PROXY_NAME,
+        WINHTTP_NO_PROXY_BYPASS,
+        0);
+
+    if (session == nullptr)
+    {
+        return "서버 요청 준비에 실패했습니다.";
+    }
+
+    HINTERNET connection = WinHttpConnect(session, serverHost.c_str(), serverPort, 0);
+    if (connection == nullptr)
+    {
+        WinHttpCloseHandle(session);
+        return "로컬 AI 서버에 연결하지 못했습니다. 서버가 켜져 있는지 확인하세요.";
+    }
+
+    HINTERNET request = WinHttpOpenRequest(
+        connection,
+        L"POST",
+        serverPath.c_str(),
+        nullptr,
+        WINHTTP_NO_REFERER,
+        WINHTTP_DEFAULT_ACCEPT_TYPES,
+        0);
+
+    if (request == nullptr)
+    {
+        WinHttpCloseHandle(connection);
+        WinHttpCloseHandle(session);
+        return "서버 요청 만들기에 실패했습니다.";
+    }
+
+    WinHttpSetTimeouts(request, 3000, 3000, 3000, 3000);
+
+    std::wstring headers = L"Content-Type: application/json\r\n";
+    BOOL sent = WinHttpSendRequest(
+        request,
+        headers.c_str(),
+        static_cast<DWORD>(headers.length()),
+        reinterpret_cast<LPVOID>(requestBody.data()),
+        static_cast<DWORD>(requestBody.size()),
+        static_cast<DWORD>(requestBody.size()),
+        0);
+
+    if (sent && WinHttpReceiveResponse(request, nullptr))
+    {
+        DWORD size = 0;
+
+        do
+        {
+            WinHttpQueryDataAvailable(request, &size);
+
+            if (size == 0)
+            {
+                break;
+            }
+
+            std::string buffer(size, '\0');
+            DWORD downloaded = 0;
+
+            if (!WinHttpReadData(request, buffer.data(), size, &downloaded))
+            {
+                break;
+            }
+
+            buffer.resize(downloaded);
+            responseBody += buffer;
+        } while (size > 0);
+    }
+
+    WinHttpCloseHandle(request);
+    WinHttpCloseHandle(connection);
+    WinHttpCloseHandle(session);
+
+    if (responseBody.empty())
+    {
+        return "서버 응답을 받지 못했습니다. localhost:8080/chat 서버를 확인하세요.";
+    }
+
+    return FindAnswer(responseBody);
 }
 
 int main()
