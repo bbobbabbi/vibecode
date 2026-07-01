@@ -7,16 +7,17 @@
 #include <windows.h>
 #include "httplib.h"
 
-const std::string OLLAMA_MODEL = "trpg";
+const std::string PRIMARY_MODEL = "trpg";
+const std::string FALLBACK_MODEL = "llama3.2:3b";
 
-// 콘솔에서 한글이 깨지지 않도록 UTF-8로 맞춥니다.
+// 1. 콘솔에서 한글이 깨지지 않도록 UTF-8로 맞춥니다.
 void SetupKoreanConsole()
 {
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCP(CP_UTF8);
 }
 
-// JSON 문자열에 들어갈 수 있게 특수 문자를 바꿉니다.
+// 2. JSON 문자열에 들어갈 수 있게 특수 문자를 바꿉니다.
 std::string EscapeJson(const std::string& text)
 {
     std::string result;
@@ -48,7 +49,7 @@ std::string EscapeJson(const std::string& text)
     return result;
 }
 
-// 간단한 JSON 값만 꺼냅니다. 예: {"message":"안녕"}
+// 3. 간단한 JSON 값만 꺼냅니다. 예: {"message":"안녕"}
 std::string FindJsonValue(const std::string& json, const std::string& name)
 {
     const std::string key = "\"" + name + "\":\"";
@@ -99,14 +100,14 @@ std::string FindJsonValue(const std::string& json, const std::string& name)
     return result;
 }
 
-// Ollama에게 보낼 질문 문장을 만듭니다.
+// 4. Ollama에게 보낼 질문 문장을 만듭니다.
 std::string MakePrompt(const std::string& message)
 {
     return message;
 }
 
-// 답변이 너무 길면 20줄까지만 남깁니다.
-std::string LimitToFourLines(const std::string& text)
+// 5. 답변이 너무 길면 20줄까지만 남깁니다.
+std::string LimitToTwentyLines(const std::string& text)
 {
     std::string result;
     int lineCount = 1;
@@ -129,7 +130,29 @@ std::string LimitToFourLines(const std::string& text)
     return result;
 }
 
-// Ollama API에 질문하고 답변을 받습니다.
+// 6. Ollama 오류가 "모델 없음"인지 확인합니다.
+bool IsModelMissing(const httplib::Result& response)
+{
+    if (!response)
+    {
+        return false;
+    }
+
+    return response->status == 404 || response->body.find("not found") != std::string::npos;
+}
+
+// 7. 지정한 모델 하나로 Ollama API에 질문합니다.
+httplib::Result AskOllamaModel(httplib::Client& ollama, const std::string& model, const std::string& prompt)
+{
+    std::string body =
+        "{\"model\":\"" + model +
+        "\",\"prompt\":\"" + EscapeJson(prompt) +
+        "\",\"stream\":false}";
+
+    return ollama.Post("/api/generate", body, "application/json");
+}
+
+// 8. 먼저 trpg 모델을 쓰고, 없으면 llama3.2:3b로 다시 시도합니다.
 std::string AskOllama(const std::string& message)
 {
     httplib::Client ollama("localhost", 11434);
@@ -138,12 +161,13 @@ std::string AskOllama(const std::string& message)
     ollama.set_write_timeout(3);
 
     std::string prompt = MakePrompt(message);
-    std::string body =
-        "{\"model\":\"" + OLLAMA_MODEL +
-        "\",\"prompt\":\"" + EscapeJson(prompt) +
-        "\",\"stream\":false}";
+    auto response = AskOllamaModel(ollama, PRIMARY_MODEL, prompt);
 
-    auto response = ollama.Post("/api/generate", body, "application/json");
+    if (IsModelMissing(response))
+    {
+        std::cout << PRIMARY_MODEL << " 모델이 없어 " << FALLBACK_MODEL << " 모델로 다시 요청합니다.\n";
+        response = AskOllamaModel(ollama, FALLBACK_MODEL, prompt);
+    }
 
     if (!response)
     {
@@ -162,17 +186,19 @@ std::string AskOllama(const std::string& message)
         return "Ollama 답변을 읽지 못했습니다.";
     }
 
-    return LimitToFourLines(answer);
+    return LimitToTwentyLines(answer);
 }
 
 int main()
 {
+    // 9. 서버를 시작할 준비를 합니다.
     SetupKoreanConsole();
 
     httplib::Server server;
 
     server.Post("/chat", [](const httplib::Request& request, httplib::Response& response)
     {
+        // 10. 클라이언트가 보낸 message 값을 꺼냅니다.
         std::string message = FindJsonValue(request.body, "message");
 
         if (message.empty())
@@ -182,6 +208,7 @@ int main()
             return;
         }
 
+        // 11. Ollama에 질문하고 클라이언트에게 답변을 돌려줍니다.
         std::cout << "사용자 질문: " << message << "\n";
 
         std::string answer = AskOllama(message);

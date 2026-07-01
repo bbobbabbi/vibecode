@@ -3,14 +3,14 @@
 #include <windows.h>
 #include <winhttp.h>
 
-// 콘솔에서 한글이 깨지지 않도록 UTF-8로 맞춥니다.
+// 1. 콘솔에서 한글이 깨지지 않도록 UTF-8로 맞춥니다.
 void SetupKoreanConsole()
 {
     SetConsoleOutputCP(CP_UTF8);
     SetConsoleCP(CP_UTF8);
 }
 
-// JSON 문자열 안에서 따옴표 같은 특수 문자를 안전하게 바꿉니다.
+// 2. JSON 문자열 안에서 따옴표 같은 특수 문자를 안전하게 바꿉니다.
 std::string EscapeJson(const std::string& text)
 {
     std::string result;
@@ -42,7 +42,7 @@ std::string EscapeJson(const std::string& text)
     return result;
 }
 
-// 서버가 보낸 JSON에서 원하는 값을 꺼냅니다.
+// 3. 서버가 보낸 JSON에서 원하는 값을 꺼냅니다.
 std::string FindJsonValue(const std::string& json, const std::string& name)
 {
     const std::string key = "\"" + name + "\":\"";
@@ -93,7 +93,7 @@ std::string FindJsonValue(const std::string& json, const std::string& name)
     return result;
 }
 
-// 로컬 AI 서버의 /chat 주소로 메시지를 보냅니다.
+// 4. 로컬 AI 서버의 /chat 주소로 메시지를 보냅니다.
 std::string SendMessageToServer(const std::string& message)
 {
     const std::wstring serverHost = L"localhost";
@@ -138,7 +138,8 @@ std::string SendMessageToServer(const std::string& message)
         return "서버 요청 만들기에 실패했습니다.";
     }
 
-    WinHttpSetTimeouts(request, 3000, 3000, 3000, 3000);
+    // 4-1. 연결은 빠르게 확인하고, AI 답변은 최대 30초까지 기다립니다.
+    WinHttpSetTimeouts(request, 3000, 3000, 3000, 30000);
 
     std::wstring headers = L"Content-Type: application/json\r\n";
     BOOL sent = WinHttpSendRequest(
@@ -197,6 +198,7 @@ std::string SendMessageToServer(const std::string& message)
 
 int main()
 {
+    // 5. 프로그램 시작 준비를 합니다.
     SetupKoreanConsole();
 
     std::cout << "TRPG AI 채팅을 시작합니다.\n";
@@ -206,6 +208,7 @@ int main()
     {
         std::cout << "> ";
 
+        // 6. 사용자가 입력한 문장을 읽습니다.
         std::string userMessage;
         std::getline(std::cin, userMessage);
 
@@ -223,6 +226,7 @@ int main()
             break;
         }
 
+        // 7. 서버에 질문을 보내고 답변을 출력합니다.
         std::string serverAnswer = SendMessageToServer(userMessage);
         std::cout << serverAnswer << "\n\n";
     }
