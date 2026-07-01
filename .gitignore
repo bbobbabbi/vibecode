@@ -11,6 +11,10 @@
 *.sln.docstates
 *.env
 
+# Local Codex guidance files
+/AGENTS.md
+/PROMPT_REVIEW.md
+
 # User-specific files (MonoDevelop/Xamarin Studio)
 *.userprefs
 
