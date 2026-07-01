@@ -7,7 +7,7 @@
 #include <windows.h>
 #include "httplib.h"
 
-const std::string OLLAMA_MODEL = "trpg_exaon";
+const std::string OLLAMA_MODEL = "trpg";
 
 // 콘솔에서 한글이 깨지지 않도록 UTF-8로 맞춥니다.
 void SetupKoreanConsole()
@@ -94,10 +94,10 @@ std::string FindJsonValue(const std::string& json, const std::string& name)
 // Ollama에게 보낼 질문 문장을 만듭니다.
 std::string MakePrompt(const std::string& message)
 {
-    return "한국어로만 4줄 이하로 답해줘.\n" + message;
+    return message;
 }
 
-// 답변이 너무 길면 4줄까지만 남깁니다.
+// 답변이 너무 길면 20줄까지만 남깁니다.
 std::string LimitToFourLines(const std::string& text)
 {
     std::string result;
@@ -109,7 +109,7 @@ std::string LimitToFourLines(const std::string& text)
         {
             ++lineCount;
 
-            if (lineCount > 4)
+            if (lineCount > 20)
             {
                 break;
             }
