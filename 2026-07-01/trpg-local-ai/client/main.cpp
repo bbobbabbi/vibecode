@@ -25,6 +25,14 @@ std::string EscapeJson(const std::string& text)
         {
             result += "\\\\";
         }
+        else if (letter == '\r')
+        {
+            result += "\\r";
+        }
+        else if (letter == '\n')
+        {
+            result += "\\n";
+        }
         else
         {
             result += letter;
@@ -64,6 +72,10 @@ std::string FindJsonValue(const std::string& json, const std::string& name)
             if (next == 'n')
             {
                 result += '\n';
+            }
+            else if (next == 'r')
+            {
+                // Windows 줄바꿈의 앞부분이므로 화면에는 따로 출력하지 않습니다.
             }
             else
             {
