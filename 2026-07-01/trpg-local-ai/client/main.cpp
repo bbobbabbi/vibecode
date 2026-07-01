@@ -34,26 +34,51 @@ std::string EscapeJson(const std::string& text)
     return result;
 }
 
-// 서버가 보낸 {"answer":"..."} 응답에서 답변만 꺼냅니다.
-std::string FindAnswer(const std::string& response)
+// 서버가 보낸 JSON에서 원하는 값을 꺼냅니다.
+std::string FindJsonValue(const std::string& json, const std::string& name)
 {
-    const std::string key = "\"answer\":\"";
-    size_t start = response.find(key);
+    const std::string key = "\"" + name + "\":\"";
+    size_t start = json.find(key);
 
     if (start == std::string::npos)
     {
-        return response;
+        return "";
     }
 
     start += key.length();
-    size_t end = response.find('"', start);
+    std::string result;
 
-    if (end == std::string::npos)
+    for (size_t i = start; i < json.length(); ++i)
     {
-        return response.substr(start);
+        char letter = json[i];
+
+        if (letter == '"' && (i == start || json[i - 1] != '\\'))
+        {
+            break;
+        }
+
+        if (letter == '\\' && i + 1 < json.length())
+        {
+            char next = json[i + 1];
+
+            if (next == 'n')
+            {
+                result += '\n';
+            }
+            else
+            {
+                result += next;
+            }
+
+            ++i;
+        }
+        else
+        {
+            result += letter;
+        }
     }
 
-    return response.substr(start, end - start);
+    return result;
 }
 
 // 로컬 AI 서버의 /chat 주소로 메시지를 보냅니다.
@@ -148,7 +173,14 @@ std::string SendMessageToServer(const std::string& message)
         return "서버 응답을 받지 못했습니다. localhost:8080/chat 서버를 확인하세요.";
     }
 
-    return FindAnswer(responseBody);
+    std::string answer = FindJsonValue(responseBody, "answer");
+
+    if (answer.empty())
+    {
+        return responseBody;
+    }
+
+    return answer;
 }
 
 int main()
